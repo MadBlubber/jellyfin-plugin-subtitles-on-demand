@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="logo.png" width="220" alt="Subtitles On Demand">
+</p>
+
 # Subtitles On Demand
 
 **Download subtitles for what you watch, not everything you own.**
