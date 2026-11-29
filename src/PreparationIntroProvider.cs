@@ -12,6 +12,7 @@ public sealed class PreparationIntroProvider : IIntroProvider
 {
     private readonly ILogger<PreparationIntroProvider> _logger;
     private readonly SubtitleDownloader _downloader;
+    private readonly ILibraryManager _libraryManager;
 
     private static readonly ConcurrentDictionary<Guid, byte>
         ActiveJobs = new();
@@ -29,14 +30,16 @@ public sealed class PreparationIntroProvider : IIntroProvider
     public PreparationIntroProvider(
         ILogger<PreparationIntroProvider> logger,
         SubtitleDownloader downloader,
-        IApplicationPaths applicationPaths)
+        IApplicationPaths applicationPaths,
+        ILibraryManager libraryManager)
     {
         _logger = logger;
         _downloader = downloader;
+        _libraryManager = libraryManager;
 
         _introPath = Path.Combine(
             applicationPaths.DataPath,
-            "sod-intros",
+            "subtitles-on-demand-assets",
             "preparing.mp4");
     }
 
@@ -97,6 +100,12 @@ public sealed class PreparationIntroProvider : IIntroProvider
         if (!EnsurePreparationVideo())
             return NoIntro();
 
+        var intro = EnsureRegisteredVideo();
+
+        if (intro == null)
+            return NoIntro();
+
+
         if (ActiveJobs.TryAdd(video.Id, 0))
         {
             _ = Task.Run(async () =>
@@ -113,7 +122,8 @@ public sealed class PreparationIntroProvider : IIntroProvider
 
                     await _downloader.ProcessAsync(
                         video,
-                        timeout.Token);
+                        timeout.Token,
+                        user);
 
                     _logger.LogInformation(
                         "SOD INTRO: Subtitle preparation completed for {Name}",
@@ -148,11 +158,59 @@ public sealed class PreparationIntroProvider : IIntroProvider
             {
                 new IntroInfo
                 {
-                    Path = _introPath
+                    ItemId = intro.Id
                 }
             });
     }
 
+
+
+    private Video? EnsureRegisteredVideo()
+    {
+        lock (AssetLock)
+        {
+            try
+            {
+                var id = _libraryManager.GetNewItemId(
+                    _introPath, typeof(Video));
+
+                if (_libraryManager.GetItemById(id) is Video existing)
+                    return existing;
+
+                var video = new Video
+                {
+                    Id = id,
+                    Name = "Subtitles On Demand - Preparing",
+                    Path = _introPath,
+                    RunTimeTicks = TimeSpan.FromSeconds(10).Ticks,
+                    DateCreated = DateTime.UtcNow,
+                    DateModified = File.GetLastWriteTimeUtc(_introPath)
+                };
+
+                _libraryManager.CreateItem(video, null);
+
+                var registered =
+                    _libraryManager.GetItemById(id) as Video;
+
+                if (registered != null)
+                {
+                    _logger.LogInformation(
+                        "SOD INTRO: Standalone video registered: {Id}",
+                        registered.Id);
+                }
+
+                return registered;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(
+                    ex,
+                    "SOD INTRO: Standalone registration failed.");
+
+                return null;
+            }
+        }
+    }
 
     private bool EnsurePreparationVideo()
     {

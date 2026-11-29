@@ -1,3 +1,5 @@
+using MediaBrowser.Controller.Library;
+using Jellyfin.Database.Implementations.Entities;
 using MediaBrowser.Model.Providers;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Subtitles;
@@ -11,6 +13,7 @@ namespace Jellyfin.Plugin.SubtitlesOnDemand;
 public sealed class SubtitleDownloader
 {
     private readonly ISubtitleManager _subtitleManager;
+    private readonly IMediaSourceManager _mediaSourceManager;
     private readonly ILogger<SubtitleDownloader> _logger;
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly string _stateFile;
@@ -30,10 +33,12 @@ public sealed class SubtitleDownloader
 
     public SubtitleDownloader(
         ISubtitleManager subtitleManager,
+        IMediaSourceManager mediaSourceManager,
         IApplicationPaths applicationPaths,
         ILogger<SubtitleDownloader> logger)
     {
         _subtitleManager = subtitleManager;
+        _mediaSourceManager = mediaSourceManager;
         _logger = logger;
 
         _stateFile = Path.Combine(
@@ -171,11 +176,28 @@ public sealed class SubtitleDownloader
 
     private static string NormalizeLanguage(string? language)
     {
-        return language?.ToLowerInvariant() switch
+        if (string.IsNullOrWhiteSpace(language))
+            return "";
+
+        var code = language.Trim()
+            .ToLowerInvariant()
+            .Replace('_', '-')
+            .Split('-')[0];
+
+        return code switch
         {
             "da" or "dan" or "danish" => "dan",
             "en" or "eng" or "english" => "eng",
-            _ => language?.ToLowerInvariant() ?? ""
+            "sv" or "swe" or "swedish" => "swe",
+            "no" or "nor" or "nb" or "nob"
+                or "nn" or "nno" or "norwegian" => "nor",
+            "de" or "deu" or "ger" or "german" => "deu",
+            "fr" or "fra" or "fre" or "french" => "fra",
+            "es" or "spa" or "spanish" => "spa",
+            "it" or "ita" or "italian" => "ita",
+            "fi" or "fin" or "finnish" => "fin",
+            "nl" or "nld" or "dut" or "dutch" => "nld",
+            _ => code
         };
     }
 
@@ -183,7 +205,26 @@ public sealed class SubtitleDownloader
         Video video,
         PluginConfiguration config)
     {
-        var existing = video.GetMediaStreams()
+        var streams = video.GetMediaStreams().ToArray();
+
+        _logger.LogInformation(
+            "SOD STREAMS: {Name}, {Count} known media streams",
+            video.Name,
+            streams.Length);
+
+        foreach (var stream in streams.Where(
+            s => s.Type == MediaStreamType.Subtitle))
+        {
+            _logger.LogInformation(
+                "SOD STREAMS: {Name} | Language={Language} | Normalized={Normalized} | External={External} | Forced={Forced}",
+                video.Name,
+                stream.Language,
+                NormalizeLanguage(stream.Language),
+                stream.IsExternal,
+                stream.IsForced);
+        }
+
+        var existing = streams
             .Where(s =>
                 s.Type == MediaStreamType.Subtitle &&
                 !s.IsForced &&
@@ -306,7 +347,8 @@ public sealed class SubtitleDownloader
 
     public async Task ProcessAsync(
         Video video,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        User? user = null)
     {
         await _lock.WaitAsync(cancellationToken);
 
@@ -328,15 +370,10 @@ public sealed class SubtitleDownloader
                 state.Attempts.Remove(key);
             }
 
-            var streams = video.GetMediaStreams();
+            var streams = video.GetMediaStreams().ToArray();
 
             var existing =
                 GetExistingSubtitleLanguages(video, config);
-
-            var audio = streams
-                .Where(s => s.Type == MediaStreamType.Audio)
-                .Select(s => NormalizeLanguage(s.Language))
-                .ToHashSet();
 
             var languages = config.PreferredLanguages
                 .Select(NormalizeLanguage)
@@ -344,6 +381,117 @@ public sealed class SubtitleDownloader
                 .Distinct()
                 .OrderBy(l => l == "dan" ? 0 : 1)
                 .ToArray();
+
+            if (languages.All(existing.Contains))
+                return;
+
+            if (!config.DownloadMissingLanguagesIndependently &&
+                languages.Any(existing.Contains))
+                return;
+
+            // Only probe before playback, when necessary.
+            if ((config.CheckEmbeddedSubtitles ||
+                 config.SkipMatchingAudioLanguage) &&
+                !config.DryRun &&
+                config.SavePermanently &&
+                HasBudget(state, limits) &&
+                !streams.Any(s => s.Type == MediaStreamType.Video))
+            {
+                if (user == null)
+                {
+                    _logger.LogInformation(
+                        "SOD PROBE: Media information unavailable for {Name}; deferring download.",
+                        video.Name);
+
+                    return;
+                }
+
+                var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+                try
+                {
+                    using var probeTimeout =
+                        CancellationTokenSource.CreateLinkedTokenSource(
+                            cancellationToken);
+
+                    probeTimeout.CancelAfter(TimeSpan.FromSeconds(10));
+
+                    _logger.LogInformation(
+                        "SOD PROBE: Starting media probe for {Name}",
+                        video.Name);
+
+                    var sources =
+                        await _mediaSourceManager.GetPlaybackMediaSources(
+                            video,
+                            user,
+                            true,
+                            false,
+                            probeTimeout.Token);
+
+                    var source = sources.FirstOrDefault(
+                        s => s.Id == video.Id.ToString("N") ||
+                             s.Id == video.Id.ToString());
+
+                    if (source == null && sources.Count == 1)
+                        source = sources[0];
+
+                    if (source == null)
+                    {
+                        _logger.LogWarning(
+                            "SOD PROBE: Could not identify media source for {Name}",
+                            video.Name);
+
+                        return;
+                    }
+
+                    streams = source.MediaStreams.ToArray();
+
+                    _logger.LogInformation(
+                        "SOD PROBE: Found {Count} streams in {Elapsed} ms for {Name}",
+                        streams.Length,
+                        stopwatch.ElapsedMilliseconds,
+                        video.Name);
+
+                    if (!streams.Any(s => s.Type == MediaStreamType.Video))
+                    {
+                        _logger.LogWarning(
+                            "SOD PROBE: Incomplete media information for {Name}",
+                            video.Name);
+
+                        return;
+                    }
+
+                    foreach (var stream in streams.Where(s =>
+                        s.Type == MediaStreamType.Subtitle &&
+                        !s.IsForced &&
+                        (config.CheckEmbeddedSubtitles || s.IsExternal)))
+                    {
+                        var language = NormalizeLanguage(stream.Language);
+
+                        existing.Add(language);
+
+                        _logger.LogInformation(
+                            "SOD PROBE: Existing subtitle {Language}, External={External}",
+                            language,
+                            stream.IsExternal);
+                    }
+                }
+                catch (Exception ex)
+                    when (!cancellationToken.IsCancellationRequested)
+                {
+                    _logger.LogWarning(
+                        ex,
+                        "SOD PROBE: Probe failed or timed out for {Name}; deferring download.",
+                        video.Name);
+
+                    return;
+                }
+            }
+
+            var audio = streams
+                .Where(s => s.Type == MediaStreamType.Audio)
+                .Select(s => NormalizeLanguage(s.Language))
+                .ToHashSet();
 
             if (!config.DownloadMissingLanguagesIndependently &&
                 languages.Any(existing.Contains))
