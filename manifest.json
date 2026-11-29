@@ -1,0 +1,21 @@
+[
+  {
+    "guid": "a315ec72-8e90-4b89-a51f-65eb09f3e237",
+    "name": "Subtitles On Demand",
+    "description": "Automatically downloads missing subtitles when movies or TV episodes are played. Supports configurable language priorities, multiple subtitle providers, daily download budgets and embedded subtitle detection.",
+    "overview": "Automatically download missing subtitles on playback.",
+    "owner": "MadBlubber",
+    "category": "Subtitles",
+    "imageUrl": "https://raw.githubusercontent.com/MadBlubber/jellyfin-plugin-subtitles-on-demand/main/logo.png",
+    "versions": [
+      {
+        "version": "1.0.1.0",
+        "changelog": "First alpha release.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/MadBlubber/jellyfin-plugin-subtitles-on-demand/releases/download/v1.0.1.0/SubtitlesOnDemand.zip",
+        "checksum": "d5a5fd2da8e31d9fefa505a2909e1cef",
+        "timestamp": "2026-11-29T00:00:00Z"
+      }
+    ]
+  }
+]
