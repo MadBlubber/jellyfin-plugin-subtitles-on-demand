@@ -73,3 +73,12 @@ Built for the Jellyfin community.
 
 This project is independent and is not officially
 affiliated with Jellyfin.
+
+## License
+
+Copyright (c) 2026 MadBlubber
+
+Subtitles On Demand is licensed under the
+GNU General Public License v3.0 (GPL-3.0-only).
+
+See the [LICENSE](LICENSE) file for details.
