@@ -624,7 +624,26 @@ public sealed class SubtitleDownloader
                             candidate.HearingImpaired);
                     }
 
+                    foreach (var candidate in results)
+                    {
+                        var reportedLanguage = NormalizeLanguage(
+                            candidate.ThreeLetterISOLanguageName);
+
+                        if (reportedLanguage != language)
+                        {
+                            _logger.LogWarning(
+                                "SOD: Rejecting subtitle {Name} from {Provider}: requested {Requested}, reported {Reported}",
+                                candidate.Name,
+                                candidate.ProviderName,
+                                language,
+                                reportedLanguage);
+                        }
+                    }
+
                     var candidates = results
+                        .Where(c =>
+                            NormalizeLanguage(
+                                c.ThreeLetterISOLanguageName) == language)
                         .Where(c =>
                             !string.IsNullOrWhiteSpace(c.Id) &&
                             c.Forced != true)
