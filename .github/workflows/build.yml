@@ -1,0 +1,37 @@
+name: Build Plugin
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.404'
+
+      - name: Restore dependencies
+        run: dotnet restore src/SubtitlesOnDemand.csproj
+
+      - name: Build plugin
+        run: dotnet build src/SubtitlesOnDemand.csproj -c Release --no-restore -o build
+
+      - name: Upload compiled plugin
+        uses: actions/upload-artifact@v4
+        with:
+          name: SubtitlesOnDemand
+          path: build/Jellyfin.Plugin.SubtitlesOnDemand.dll
+          if-no-files-found: error
