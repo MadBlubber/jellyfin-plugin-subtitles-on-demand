@@ -1,3 +1,4 @@
+using MediaBrowser.Model.Globalization;
 using MediaBrowser.Controller.Library;
 using Jellyfin.Database.Implementations.Entities;
 using MediaBrowser.Model.Providers;
@@ -13,6 +14,7 @@ namespace Jellyfin.Plugin.SubtitlesOnDemand;
 public sealed class SubtitleDownloader
 {
     private readonly ISubtitleManager _subtitleManager;
+    private readonly ILocalizationManager _localizationManager;
     private readonly ProviderDetection _providerDetection;
     private readonly IMediaSourceManager _mediaSourceManager;
     private readonly ILogger<SubtitleDownloader> _logger;
@@ -34,12 +36,14 @@ public sealed class SubtitleDownloader
 
     public SubtitleDownloader(
         ISubtitleManager subtitleManager,
+        ILocalizationManager localizationManager,
         ProviderDetection providerDetection,
         IMediaSourceManager mediaSourceManager,
         IApplicationPaths applicationPaths,
         ILogger<SubtitleDownloader> logger)
     {
         _subtitleManager = subtitleManager;
+        _localizationManager = localizationManager;
         _providerDetection = providerDetection;
         _mediaSourceManager = mediaSourceManager;
         _logger = logger;
@@ -204,31 +208,40 @@ public sealed class SubtitleDownloader
             true);
     }
 
-    private static string NormalizeLanguage(string? language)
+    private string NormalizeLanguage(string? language)
     {
         if (string.IsNullOrWhiteSpace(language))
             return "";
 
         var code = language.Trim()
             .ToLowerInvariant()
-            .Replace('_', '-')
-            .Split('-')[0];
+            .Replace('_', '-');
 
-        return code switch
+        // Preserve our existing Norwegian language grouping.
+        if (code is "no" or "nor" or "nb" or "nob"
+            or "nn" or "nno" or "nb-no" or "nn-no"
+            or "no-no" or "norwegian")
         {
-            "da" or "dan" or "danish" => "dan",
-            "en" or "eng" or "english" => "eng",
-            "sv" or "swe" or "swedish" => "swe",
-            "no" or "nor" or "nb" or "nob"
-                or "nn" or "nno" or "norwegian" => "nor",
-            "de" or "deu" or "ger" or "german" => "deu",
-            "fr" or "fra" or "fre" or "french" => "fra",
-            "es" or "spa" or "spanish" => "spa",
-            "it" or "ita" or "italian" => "ita",
-            "fi" or "fin" or "finnish" => "fin",
-            "nl" or "nld" or "dut" or "dutch" => "nld",
-            _ => code
-        };
+            return "nor";
+        }
+
+        // Try the complete language code first,
+        // preserving supported regional variants.
+        var culture = _localizationManager.FindLanguageInfo(code);
+
+        if (culture?.ThreeLetterISOLanguageName is string iso &&
+            !string.IsNullOrWhiteSpace(iso))
+        {
+            return iso.ToLowerInvariant();
+        }
+
+        // Fall back to the base language.
+        var baseCode = code.Split('-')[0];
+
+        culture = _localizationManager.FindLanguageInfo(baseCode);
+
+        return culture?.ThreeLetterISOLanguageName
+            ?.ToLowerInvariant() ?? baseCode;
     }
 
     private HashSet<string> GetExistingSubtitleLanguages(
@@ -409,7 +422,6 @@ public sealed class SubtitleDownloader
                 .Select(NormalizeLanguage)
                 .Where(l => !string.IsNullOrWhiteSpace(l))
                 .Distinct()
-                .OrderBy(l => l == "dan" ? 0 : 1)
                 .ToArray();
 
             if (languages.All(existing.Contains))

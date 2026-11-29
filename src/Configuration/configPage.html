@@ -226,6 +226,80 @@
     opacity: 0.7;
 }
 
+
+.sodLanguageRow {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: rgba(128,128,128,0.08);
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 8px;
+}
+
+.sodLanguageNumber {
+    opacity: 0.6;
+    min-width: 22px;
+}
+
+.sodLanguageName {
+    flex: 1;
+    font-weight: 500;
+}
+
+.sodLanguagePriority {
+    display: block;
+    font-size: 0.75em;
+    font-weight: 400;
+    opacity: 0.65;
+    margin-top: 4px;
+}
+
+.sodLanguageRow button,
+.sodLanguageAdd button {
+    background: rgba(128,128,128,0.15);
+    color: inherit;
+    border: 0;
+    border-radius: 6px;
+    padding: 10px 14px;
+    cursor: pointer;
+    font-size: 1em;
+}
+
+.sodLanguageRow button:disabled,
+.sodLanguageAdd button:disabled {
+    opacity: 0.25;
+    cursor: default;
+}
+
+.sodLanguageAdd {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 18px;
+}
+
+.sodLanguageAdd input,
+.sodLanguageAdd select {
+    flex: 1;
+    min-width: 160px;
+    padding: 10px;
+    border-radius: 6px;
+    color: inherit;
+    background: rgba(128,128,128,0.12);
+    border: 1px solid rgba(128,128,128,0.3);
+}
+
+.sodLanguageAdd select option {
+    color: #eee;
+    background: #252525;
+}
+
+.sodLanguageAdd button {
+    background: #007fa8;
+    color: white;
+}
+
 </style>
 
 <div data-role="content">
@@ -303,44 +377,35 @@
                         </div>
                     </div>
 <div class="sodCard sodWide sodCompact">
-                        <h3>Subtitle languages</h3>
+                        
+<h3>Preferred subtitle languages</h3>
 
-                        <div class="sodCheckboxGrid">
-                            <div class="checkboxContainer">
-                                <label><input is="emby-checkbox" type="checkbox" id="lang_dan"/><span>Danish</span></label>
-                            </div>
-                            <div class="checkboxContainer">
-                                <label><input is="emby-checkbox" type="checkbox" id="lang_eng"/><span>English</span></label>
-                            </div>
-                            <div class="checkboxContainer">
-                                <label><input is="emby-checkbox" type="checkbox" id="lang_swe"/><span>Swedish</span></label>
-                            </div>
-                            <div class="checkboxContainer">
-                                <label><input is="emby-checkbox" type="checkbox" id="lang_nor"/><span>Norwegian</span></label>
-                            </div>
-                            <div class="checkboxContainer">
-                                <label><input is="emby-checkbox" type="checkbox" id="lang_deu"/><span>German</span></label>
-                            </div>
-                            <div class="checkboxContainer">
-                                <label><input is="emby-checkbox" type="checkbox" id="lang_fra"/><span>French</span></label>
-                            </div>
-                            <div class="checkboxContainer">
-                                <label><input is="emby-checkbox" type="checkbox" id="lang_spa"/><span>Spanish</span></label>
-                            </div>
-                            <div class="checkboxContainer">
-                                <label><input is="emby-checkbox" type="checkbox" id="lang_ita"/><span>Italian</span></label>
-                            </div>
-                            <div class="checkboxContainer">
-                                <label><input is="emby-checkbox" type="checkbox" id="lang_fin"/><span>Finnish</span></label>
-                            </div>
-                            <div class="checkboxContainer">
-                                <label><input is="emby-checkbox" type="checkbox" id="lang_nld"/><span>Dutch</span></label>
-                            </div>
-                        </div>
+<div class="fieldDescription" style="margin-bottom:16px;">
+    Languages are downloaded in priority order, starting at the top.
+</div>
 
-                        <div class="fieldDescription" style="margin-top: 12px;">
-                            Danish is prioritized when the daily download limit is nearly reached.
-                        </div>
+<div id="SodLanguageList"></div>
+
+<div class="sodLanguageAdd">
+    <input is="emby-input"
+           type="search"
+           id="SodLanguageSearch"
+           placeholder="Search languages..."
+           aria-label="Search languages"/>
+
+    <select id="SodLanguageSelect"
+            aria-label="Available languages">
+    </select>
+
+    <button type="button"
+            id="SodAddLanguage">
+        + Add language
+    </button>
+</div>
+
+<div id="SodLanguageStatus"
+     class="fieldDescription"></div>
+
                     </div>
 <div class="sodCard sodWide">
                         <h3>Download statistics</h3>
@@ -841,9 +906,170 @@
 
             const page = document.getElementById('SubtitlesOnDemandConfigPage');
 
-            const languages = [
-                'dan','eng','swe','nor','deu','fra','spa','ita','fin','nld'
-            ];
+
+            let languageCatalogue = [];
+            let preferredLanguages = [];
+
+            function renderLanguageOptions() {
+                const select = field('SodLanguageSelect');
+
+                const query = field('SodLanguageSearch')
+                    .value.trim().toLowerCase();
+
+                select.replaceChildren();
+
+                const available = languageCatalogue.filter(lang =>
+                    !preferredLanguages.includes(lang.code) &&
+                    (lang.name.toLowerCase().includes(query) ||
+                     lang.code.toLowerCase().includes(query))
+                );
+
+                available.forEach(lang => {
+                    const option = document.createElement('option');
+                    option.value = lang.code;
+                    option.textContent = lang.name;
+                    select.appendChild(option);
+                });
+
+                field('SodAddLanguage').disabled =
+                    available.length === 0;
+            }
+
+            function renderLanguages() {
+                const list = field('SodLanguageList');
+                list.replaceChildren();
+
+                preferredLanguages.forEach((code, index) => {
+                    const lang = languageCatalogue.find(
+                        l => l.code === code
+                    );
+
+                    const row = document.createElement('div');
+                    row.className = 'sodLanguageRow';
+
+                    const number = document.createElement('span');
+                    number.className = 'sodLanguageNumber';
+                    number.textContent = (index + 1) + '.';
+
+                    const name = document.createElement('span');
+                    name.className = 'sodLanguageName';
+                    name.textContent = lang?.name ?? code;
+
+                    if (index === 0) {
+                        const priority = document.createElement('span');
+                        priority.className = 'sodLanguagePriority';
+                        priority.textContent = 'Highest priority';
+                        name.appendChild(priority);
+                    }
+
+                    function action(label, title, disabled, callback) {
+                        const button = document.createElement('button');
+                        button.type = 'button';
+                        button.textContent = label;
+                        button.title = title;
+                        button.setAttribute('aria-label', title);
+                        button.disabled = disabled;
+                        button.addEventListener('click', callback);
+                        return button;
+                    }
+
+                    function move(offset) {
+                        const target = index + offset;
+                        if (target < 0 ||
+                            target >= preferredLanguages.length)
+                            return;
+
+                        [preferredLanguages[index],
+                         preferredLanguages[target]] =
+                        [preferredLanguages[target],
+                         preferredLanguages[index]];
+
+                        renderLanguages();
+                    }
+
+                    row.append(
+                        number,
+                        name,
+                        action('↑', 'Increase priority',
+                            index === 0, () => move(-1)),
+                        action('↓', 'Decrease priority',
+                            index === preferredLanguages.length - 1,
+                            () => move(1)),
+                        action('×', 'Remove language',
+                            false, () => {
+                                preferredLanguages.splice(index, 1);
+                                renderLanguages();
+                            })
+                    );
+
+                    list.appendChild(row);
+                });
+
+                if (preferredLanguages.length === 0) {
+                    list.textContent = 'No languages selected.';
+                }
+
+                renderLanguageOptions();
+            }
+
+            async function loadLanguageCatalogue() {
+                try {
+                    const cultures = await ApiClient.ajax({
+                        type: 'GET',
+                        url: ApiClient.getUrl('Localization/Cultures'),
+                        dataType: 'json'
+                    });
+
+                    const unique = new Map();
+
+                    for (const culture of cultures) {
+                        const code =
+                            culture.ThreeLetterISOLanguageName ??
+                            culture.threeLetterISOLanguageName ??
+                            culture.threeLetterIsoLanguageName;
+
+                        const name =
+                            culture.DisplayName ??
+                            culture.displayName ??
+                            culture.Name ??
+                            culture.name ??
+                            code;
+
+                        if (code && name && code !== 'und') {
+                            unique.set(code, {code, name});
+                        }
+                    }
+
+                    languageCatalogue = Array.from(unique.values())
+                        .sort((a, b) => a.name.localeCompare(b.name));
+
+                    field('SodLanguageStatus').textContent =
+                        languageCatalogue.length +
+                        ' languages available in Jellyfin.';
+
+                } catch (error) {
+                    console.error('SOD language catalogue:', error);
+
+                    field('SodLanguageStatus').textContent =
+                        'Could not load additional languages. ' +
+                        'Existing preferences are preserved.';
+                }
+            }
+
+            field('SodLanguageSearch').addEventListener(
+                'input', renderLanguageOptions
+            );
+
+            field('SodAddLanguage').addEventListener('click', () => {
+                const code = field('SodLanguageSelect').value;
+
+                if (code && !preferredLanguages.includes(code)) {
+                    preferredLanguages.push(code);
+                    field('SodLanguageSearch').value = '';
+                    renderLanguages();
+                }
+            });
+
 
             const checkboxFields = [
                 'Enabled',
@@ -876,12 +1102,14 @@
                         }
                     });
 
-                    languages.forEach(code => {
-                        const el = field('lang_' + code);
-                        if (el) {
-                            el.checked = (config.PreferredLanguages || []).includes(code);
-                        }
-                    });
+
+                    preferredLanguages = [
+                        ...new Set(config.PreferredLanguages || [])
+                    ];
+
+                    await loadLanguageCatalogue();
+                    renderLanguages();
+
 
                     field('DailyDownloadLimit').value = config.DailyDownloadLimit ?? 20;
                     field('YifyDailyLimit').value =
@@ -906,10 +1134,9 @@
             page.querySelector('#SodConfigForm').addEventListener('submit', async function (event) {
                 event.preventDefault();
 
-                const selectedLanguages = languages.filter(code => {
-                    const el = field('lang_' + code);
-                    return el && el.checked;
-                });
+
+                const selectedLanguages = [...preferredLanguages];
+
 
                 if (selectedLanguages.length === 0) {
                     Dashboard.alert('Select at least one subtitle language.');
