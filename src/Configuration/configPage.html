@@ -191,6 +191,41 @@
     }
 }
 
+
+.sodProviderStatus {
+    display: block;
+    margin: 10px 0 4px 16px;
+    font-size: 0.85em;
+    font-weight: 500;
+    color: #aaa;
+}
+
+.sodProviderStatus::before {
+    content: "";
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: currentColor;
+    margin-right: 8px;
+}
+
+.sodProviderStatus[data-status="available"] {
+    color: #66bb6a;
+}
+
+.sodProviderStatus[data-status="unavailable"] {
+    color: #ffa726;
+}
+
+.sodProviderBudget {
+    display: block;
+    margin: 4px 0 2px 33px;
+    font-size: 0.8em;
+    font-weight: 400;
+    opacity: 0.7;
+}
+
 </style>
 
 <div data-role="content">
@@ -612,7 +647,20 @@
                         <div class="sodInputGrid">
 
                             <details class="sodProvider">
-                                <summary>OpenSubtitles.com</summary>
+                                
+    <summary>
+        <span>OpenSubtitles.com</span>
+        <span class="sodProviderStatus"
+              id="SodProviderStatus_opensubtitles"
+              data-status="unknown">
+            Checking...
+        </span>
+        <span class="sodProviderBudget"
+              id="SodProviderBudget_opensubtitles">
+            -- downloads/day
+        </span>
+    </summary>
+
                                 <p>Official Open Subtitles plugin</p>
                                 <ol>
                                     <li>Install Open Subtitles from the
@@ -627,7 +675,20 @@
                             </details>
 
                             <details class="sodProvider">
-                                <summary>SubDL</summary>
+                                
+    <summary>
+        <span>SubDL</span>
+        <span class="sodProviderStatus"
+              id="SodProviderStatus_subdl"
+              data-status="unknown">
+            Checking...
+        </span>
+        <span class="sodProviderBudget"
+              id="SodProviderBudget_subdl">
+            -- downloads/day
+        </span>
+    </summary>
+
                                 <p>Subbuzz plugin - API key required</p>
                                 <ol>
                                     <li>Install Subbuzz using the instructions below.</li>
@@ -647,7 +708,20 @@
                             </details>
 
                             <details class="sodProvider">
-                                <summary>SubSource</summary>
+                                
+    <summary>
+        <span>SubSource</span>
+        <span class="sodProviderStatus"
+              id="SodProviderStatus_subsource"
+              data-status="unknown">
+            Checking...
+        </span>
+        <span class="sodProviderBudget"
+              id="SodProviderBudget_subsource">
+            -- downloads/day
+        </span>
+    </summary>
+
                                 <p>Subbuzz plugin - API key required</p>
                                 <ol>
                                     <li>Install Subbuzz using the instructions below.</li>
@@ -667,7 +741,20 @@
                             </details>
 
                             <details class="sodProvider">
-                                <summary>YIFY Subtitles</summary>
+                                
+    <summary>
+        <span>YIFY Subtitles</span>
+        <span class="sodProviderStatus"
+              id="SodProviderStatus_yify"
+              data-status="unknown">
+            Checking...
+        </span>
+        <span class="sodProviderBudget"
+              id="SodProviderBudget_yify">
+            -- downloads/day
+        </span>
+    </summary>
+
                                 <p>Subbuzz plugin - no API key required</p>
                                 <ol>
                                     <li>Install Subbuzz using the instructions below.</li>
@@ -889,6 +976,45 @@
 
                     for (const p of providers) {
                         const key = p.Provider ?? p.provider;
+
+                        const available =
+                            p.Available ?? p.available;
+
+                        const status =
+                            p.Status ?? p.status;
+
+                        const activeLimit =
+                            p.Limit ?? p.limit;
+
+                        const configuredLimit =
+                            p.ConfiguredLimit ?? p.configuredLimit;
+
+                        const statusElement = page.querySelector(
+                            '#SodProviderStatus_' + key
+                        );
+
+                        const budgetElement = page.querySelector(
+                            '#SodProviderBudget_' + key
+                        );
+
+                        if (statusElement) {
+                            statusElement.textContent =
+                                status ?? 'Unknown';
+
+                            statusElement.dataset.status =
+                                available === true ? 'available' :
+                                available === false ? 'unavailable' :
+                                'unknown';
+                        }
+
+                        if (budgetElement) {
+                            budgetElement.textContent =
+                                available === true
+                                ? activeLimit + ' downloads/day'
+                                : 'Inactive - configured limit: ' +
+                                  configuredLimit + '/day';
+                        }
+
                         const used = p.Used ?? p.used;
                         const limit = p.Limit ?? p.limit;
 
@@ -967,6 +1093,18 @@
                         '#SodStatisticsStatus'
                     ).textContent =
                         'Download statistics unavailable.';
+
+                    page.querySelectorAll('.sodProviderStatus')
+                        .forEach(el => {
+                            el.textContent = 'Status unavailable';
+                            el.dataset.status = 'unknown';
+                        });
+
+                    page.querySelectorAll('.sodProviderBudget')
+                        .forEach(el => {
+                            el.textContent = '-- downloads/day';
+                        });
+
                 }
             }
 

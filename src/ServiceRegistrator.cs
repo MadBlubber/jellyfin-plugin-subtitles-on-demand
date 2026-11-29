@@ -10,6 +10,7 @@ public sealed class ServiceRegistrator : IPluginServiceRegistrator
         IServiceCollection serviceCollection,
         IServerApplicationHost applicationHost)
     {
+        serviceCollection.AddSingleton<ProviderDetection>();
         serviceCollection.AddSingleton<SubtitleDownloader>();
         serviceCollection.AddHostedService<PlaybackMonitor>();
     }

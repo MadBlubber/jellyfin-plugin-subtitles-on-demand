@@ -13,6 +13,7 @@ namespace Jellyfin.Plugin.SubtitlesOnDemand;
 public sealed class SubtitleDownloader
 {
     private readonly ISubtitleManager _subtitleManager;
+    private readonly ProviderDetection _providerDetection;
     private readonly IMediaSourceManager _mediaSourceManager;
     private readonly ILogger<SubtitleDownloader> _logger;
     private readonly SemaphoreSlim _lock = new(1, 1);
@@ -33,11 +34,13 @@ public sealed class SubtitleDownloader
 
     public SubtitleDownloader(
         ISubtitleManager subtitleManager,
+        ProviderDetection providerDetection,
         IMediaSourceManager mediaSourceManager,
         IApplicationPaths applicationPaths,
         ILogger<SubtitleDownloader> logger)
     {
         _subtitleManager = subtitleManager;
+        _providerDetection = providerDetection;
         _mediaSourceManager = mediaSourceManager;
         _logger = logger;
 
@@ -57,7 +60,7 @@ public sealed class SubtitleDownloader
                 "Invalid subtitle download history");
     }
 
-    private static Dictionary<string, int> GetLimits(
+    private static Dictionary<string, int> GetConfiguredLimits(
         PluginConfiguration config)
     {
         return new Dictionary<string, int>
@@ -67,6 +70,20 @@ public sealed class SubtitleDownloader
             ["yify"] = Math.Max(0, config.YifyDailyLimit),
             ["opensubtitles"] = Math.Max(0, config.DailyDownloadLimit)
         };
+    }
+
+    private Dictionary<string, int> GetLimits(
+        PluginConfiguration config)
+    {
+        var limits = GetConfiguredLimits(config);
+
+        foreach (var provider in _providerDetection.GetStatuses())
+        {
+            if (!provider.Available)
+                limits[provider.Provider] = 0;
+        }
+
+        return limits;
     }
 
     private DownloadState GetTodayState()
@@ -140,21 +157,34 @@ public sealed class SubtitleDownloader
             ?? new PluginConfiguration();
 
         var state = GetTodayState();
-        var limits = GetLimits(config);
+        var configured = GetConfiguredLimits(config);
 
-        var providers = limits.Select(p => new
-        {
-            Provider = p.Key,
-            Used = ProviderUsed(state, p.Key),
-            Limit = p.Value,
-            Remaining = Math.Max(
-                0, p.Value - ProviderUsed(state, p.Key))
-        }).ToArray();
+        var providers = _providerDetection.GetStatuses()
+            .Select(p =>
+            {
+                var limit = p.Available
+                    ? configured[p.Provider] : 0;
+
+                var used = ProviderUsed(state, p.Provider);
+
+                return new
+                {
+                    p.Provider,
+                    p.Status,
+                    p.Available,
+                    ConfiguredLimit = configured[p.Provider],
+                    Used = used,
+                    Limit = limit,
+                    Remaining = Math.Max(0, limit - used)
+                };
+            }).ToArray();
 
         return new
         {
             Date = state.Date,
-            Used = providers.Sum(p => p.Used),
+            Used = providers.Where(p => p.Available)
+                .Sum(p => p.Used),
+            TotalUsed = providers.Sum(p => p.Used),
             Limit = providers.Sum(p => p.Limit),
             Remaining = providers.Sum(p => p.Remaining),
             Providers = providers,
