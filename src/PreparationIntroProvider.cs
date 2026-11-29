@@ -1,3 +1,4 @@
+using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Library;
@@ -16,17 +17,27 @@ public sealed class PreparationIntroProvider : IIntroProvider
         ActiveJobs = new();
 
 
-    private const string IntroPath =
-        "/config/data/sod-intros/preparing.mp4";
+    private readonly string _introPath;
+
+    private static readonly object AssetLock = new();
+
+    private const string IntroResource =
+        "Jellyfin.Plugin.SubtitlesOnDemand.Assets.preparing.mp4";
 
     public string Name => "Subtitles On Demand Preparation";
 
     public PreparationIntroProvider(
         ILogger<PreparationIntroProvider> logger,
-        SubtitleDownloader downloader)
+        SubtitleDownloader downloader,
+        IApplicationPaths applicationPaths)
     {
         _logger = logger;
         _downloader = downloader;
+
+        _introPath = Path.Combine(
+            applicationPaths.DataPath,
+            "sod-intros",
+            "preparing.mp4");
     }
 
     public Task<IEnumerable<IntroInfo>> GetIntros(
@@ -83,13 +94,8 @@ public sealed class PreparationIntroProvider : IIntroProvider
             return NoIntro();
         }
 
-        if (!File.Exists(IntroPath))
-        {
-            _logger.LogWarning(
-                "SOD INTRO: Preparation video not found.");
-
+        if (!EnsurePreparationVideo())
             return NoIntro();
-        }
 
         if (ActiveJobs.TryAdd(video.Id, 0))
         {
@@ -142,9 +148,81 @@ public sealed class PreparationIntroProvider : IIntroProvider
             {
                 new IntroInfo
                 {
-                    Path = IntroPath
+                    Path = _introPath
                 }
             });
+    }
+
+
+    private bool EnsurePreparationVideo()
+    {
+        lock (AssetLock)
+        {
+            string? temporaryPath = null;
+
+            try
+            {
+                using var resource = typeof(PreparationIntroProvider)
+                    .Assembly
+                    .GetManifestResourceStream(IntroResource);
+
+                if (resource == null)
+                {
+                    _logger.LogWarning(
+                        "SOD INTRO: Embedded preparation video not found.");
+
+                    return false;
+                }
+
+                using var buffer = new MemoryStream();
+                resource.CopyTo(buffer);
+                var content = buffer.ToArray();
+
+                if (File.Exists(_introPath) &&
+                    File.ReadAllBytes(_introPath).AsSpan()
+                        .SequenceEqual(content))
+                {
+                    return true;
+                }
+
+                Directory.CreateDirectory(
+                    Path.GetDirectoryName(_introPath)!);
+
+                temporaryPath = _introPath + "." +
+                    Guid.NewGuid().ToString("N") + ".tmp";
+
+                File.WriteAllBytes(temporaryPath, content);
+                File.Move(temporaryPath, _introPath, true);
+
+                _logger.LogInformation(
+                    "SOD INTRO: Preparation video extracted to {Path}",
+                    _introPath);
+
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(
+                    ex,
+                    "SOD INTRO: Could not install preparation video.");
+
+                return false;
+            }
+            finally
+            {
+                if (temporaryPath != null)
+                {
+                    try
+                    {
+                        File.Delete(temporaryPath);
+                    }
+                    catch
+                    {
+                        // Best-effort temporary file cleanup.
+                    }
+                }
+            }
+        }
     }
 
     private static Task<IEnumerable<IntroInfo>> NoIntro()

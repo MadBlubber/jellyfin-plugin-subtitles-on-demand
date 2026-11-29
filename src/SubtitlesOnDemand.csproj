@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Configuration/configPage.html" />
+    <EmbeddedResource Include="Assets/preparing.mp4" />
   </ItemGroup>
 
   <ItemGroup>
