@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Subtitles On Demand</title>
+    
+</head>
+<body>
+<div id="SubtitlesOnDemandConfigPage"
+     data-role="page"
+     class="page type-interior pluginConfigurationPage"
+     data-require="emby-input,emby-button,emby-checkbox">
+
+    <style>
+        .sodConfigWrap {
+            max-width: 1200px;
+        }
+
+        .sodIntro {
+            margin-bottom: 1.5em;
+            color: #bbb;
+        }
+
+        .sodMainGrid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+            gap: 20px;
+            align-items: start;
+        }
+
+        .sodCard {
+            background: rgba(255,255,255,0.03);
+            border-radius: 10px;
+            padding: 18px 20px;
+        }
+
+        .sodCard h3 {
+            margin-top: 0;
+            margin-bottom: 14px;
+        }
+
+        .sodWide {
+            grid-column: 1 / -1;
+        }
+
+        .sodCheckboxGrid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 6px 18px;
+        }
+
+        .sodInputGrid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 16px;
+        }
+
+        .sodFooterActions {
+            margin-top: 20px;
+        }
+
+        .sodCompact .checkboxContainer {
+            margin: 0.35em 0;
+        }
+
+        .sodCompact label {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .fieldDescription {
+            margin-top: 6px;
+        }
+
+        @media (max-width: 700px) {
+            .sodMainGrid {
+                grid-template-columns: 1fr;
+            }
+
+            .sodCheckboxGrid {
+                grid-template-columns: 1fr;
+            }
+
+            .sodInputGrid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+
+<div data-role="content">
+        <div class="content-primary sodConfigWrap">
+
+            <h2>Subtitles On Demand</h2>
+            <div class="sodIntro">
+                Automatically download missing subtitles when playback starts.
+            </div>
+
+            <form id="SodConfigForm">
+
+                <div class="sodMainGrid">
+
+                    <div class="sodCard sodCompact">
+                        <h3>General settings</h3>
+
+                        <div class="checkboxContainer">
+                            <label>
+                                <input is="emby-checkbox" type="checkbox" id="Enabled"/>
+                                <span>Enable automatic subtitle downloads</span>
+                            </label>
+                        </div>
+
+                        <div class="checkboxContainer">
+                            <label>
+                                <input is="emby-checkbox" type="checkbox" id="EnableMovies"/>
+                                <span>Enable for movies</span>
+                            </label>
+                        </div>
+
+                        <div class="checkboxContainer">
+                            <label>
+                                <input is="emby-checkbox" type="checkbox" id="EnableSeries"/>
+                                <span>Enable for series</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="sodCard sodCompact">
+                        <h3>Testing</h3>
+
+                        <div class="checkboxContainer">
+                            <label>
+                                <input is="emby-checkbox" type="checkbox" id="DryRun"/>
+                                <span>Enable dry-run mode</span>
+                            </label>
+                        </div>
+
+                        <div class="fieldDescription">
+                            Log decisions without searching or downloading subtitles.
+                        </div>
+                    </div>
+
+                    <div class="sodCard sodWide sodCompact">
+                        <h3>Subtitle languages</h3>
+
+                        <div class="sodCheckboxGrid">
+                            <div class="checkboxContainer">
+                                <label><input is="emby-checkbox" type="checkbox" id="lang_dan"/><span>Danish</span></label>
+                            </div>
+                            <div class="checkboxContainer">
+                                <label><input is="emby-checkbox" type="checkbox" id="lang_eng"/><span>English</span></label>
+                            </div>
+                            <div class="checkboxContainer">
+                                <label><input is="emby-checkbox" type="checkbox" id="lang_swe"/><span>Swedish</span></label>
+                            </div>
+                            <div class="checkboxContainer">
+                                <label><input is="emby-checkbox" type="checkbox" id="lang_nor"/><span>Norwegian</span></label>
+                            </div>
+                            <div class="checkboxContainer">
+                                <label><input is="emby-checkbox" type="checkbox" id="lang_deu"/><span>German</span></label>
+                            </div>
+                            <div class="checkboxContainer">
+                                <label><input is="emby-checkbox" type="checkbox" id="lang_fra"/><span>French</span></label>
+                            </div>
+                            <div class="checkboxContainer">
+                                <label><input is="emby-checkbox" type="checkbox" id="lang_spa"/><span>Spanish</span></label>
+                            </div>
+                            <div class="checkboxContainer">
+                                <label><input is="emby-checkbox" type="checkbox" id="lang_ita"/><span>Italian</span></label>
+                            </div>
+                            <div class="checkboxContainer">
+                                <label><input is="emby-checkbox" type="checkbox" id="lang_fin"/><span>Finnish</span></label>
+                            </div>
+                            <div class="checkboxContainer">
+                                <label><input is="emby-checkbox" type="checkbox" id="lang_nld"/><span>Dutch</span></label>
+                            </div>
+                        </div>
+
+                        <div class="fieldDescription" style="margin-top: 12px;">
+                            Danish is prioritized when the daily download limit is nearly reached.
+                        </div>
+                    </div>
+
+                    <div class="sodCard sodWide sodCompact">
+                        <h3>Download behaviour</h3>
+
+                        <div class="sodCheckboxGrid">
+                            <div class="checkboxContainer">
+                                <label><input is="emby-checkbox" type="checkbox" id="CheckEmbeddedSubtitles"/><span>Check embedded subtitles</span></label>
+                            </div>
+                            <div class="checkboxContainer">
+                                <label><input is="emby-checkbox" type="checkbox" id="DownloadMissingLanguagesIndependently"/><span>Download each missing language independently</span></label>
+                            </div>
+                            <div class="checkboxContainer">
+                                <label><input is="emby-checkbox" type="checkbox" id="SavePermanently"/><span>Store subtitles permanently</span></label>
+                            </div>
+                            <div class="checkboxContainer">
+                                <label><input is="emby-checkbox" type="checkbox" id="SkipMatchingAudioLanguage"/><span>Skip languages matching the audio track</span></label>
+                            </div>
+                            <div class="checkboxContainer">
+                                <label><input is="emby-checkbox" type="checkbox" id="RequirePerfectMatch"/><span>Require a perfect subtitle match</span></label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="sodCard sodWide sodCompact">
+                        <h3>Playback preparation</h3>
+
+                        <div class="sodCheckboxGrid">
+                            <div class="checkboxContainer">
+                                <label>
+                                    <input is="emby-checkbox"
+                                           type="checkbox"
+                                           id="EnablePreparationVideo"/>
+                                    <span>Enable preparation video</span>
+                                </label>
+                            </div>
+
+                            <div class="checkboxContainer">
+                                <label>
+                                    <input is="emby-checkbox"
+                                           type="checkbox"
+                                           id="RestrictPreparationToTestMovie"/>
+                                    <span>Restrict to test movie</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="inputContainer"
+                             style="margin-top:16px;">
+                            <label for="PreparationTestMovie">
+                                Test movie title
+                            </label>
+                            <input is="emby-input"
+                                   type="text"
+                                   id="PreparationTestMovie"/>
+                            <div class="fieldDescription">
+                                Enter the exact movie title in Jellyfin.
+                            </div>
+                        </div>
+
+                        <div class="fieldDescription">
+                            Preparation video duration: 10 seconds.
+                            Requires cinema mode on supported clients.
+                            Only shown when eligible subtitles are missing.
+                        </div>
+                    </div>
+
+                    <div class="sodCard sodWide">
+                        <h3>Download statistics</h3>
+<div style="margin-bottom: 22px;">
+
+    <div style="display:flex;
+                justify-content:space-between;
+                align-items:center;
+                gap:12px;
+                margin-bottom:12px;">
+
+        <div>
+            <div style="opacity:0.75;font-size:0.9em;">
+                Combined daily download budget
+            </div>
+
+            <div style="font-size:2em;font-weight:600;">
+                <span id="SodDownloadsUsed"
+                      style="color:#00a4dc;">--</span>
+                <span style="opacity:0.6;"> / </span>
+                <span id="SodDownloadsLimit">--</span>
+            </div>
+        </div>
+
+        <div style="text-align:right;">
+            <div id="SodDownloadsRemaining"
+                 style="font-size:1.6em;color:#00a4dc;">
+                --
+            </div>
+            <div style="opacity:0.75;font-size:0.9em;">
+                Downloads remaining
+            </div>
+        </div>
+
+    </div>
+
+    <div style="height:10px;
+                background:rgba(128,128,128,0.25);
+                border-radius:8px;
+                overflow:hidden;">
+
+        <div id="SodDownloadProgress"
+             style="width:0%;
+                    height:100%;
+                    background:#00a4dc;
+                    border-radius:8px;
+                    transition:width 0.3s;">
+        </div>
+
+    </div>
+
+    <div id="SodStatisticsStatus"
+         style="font-size:0.85em;
+                opacity:0.65;
+                margin-top:8px;">
+        Loading download statistics...
+    </div>
+
+</div>
+
+
+
+
+<details id="SodAdvancedSettings"
+         style="margin-top:20px;">
+
+    <summary style="cursor:pointer;
+                    padding:14px 0;
+                    font-weight:500;
+                    border-top:1px solid rgba(128,128,128,0.2);">
+        Advanced settings
+    </summary>
+
+<div class="sodInputGrid" style="margin:18px 0;">
+
+    <div style="padding:12px;
+                background:rgba(128,128,128,0.07);
+                border-radius:8px;">
+        <div style="display:flex;
+                    justify-content:space-between;
+                    margin-bottom:8px;">
+            <strong>SubDL</strong>
+            <span id="SodUsage_subdl">-- / --</span>
+        </div>
+        <div style="height:6px;
+                    background:rgba(128,128,128,0.25);
+                    border-radius:6px;
+                    overflow:hidden;">
+            <div id="SodBar_subdl"
+                 style="height:100%;
+                        width:0%;
+                        background:#00a4dc;">
+            </div>
+        </div>
+    </div>
+
+    <div style="padding:12px;
+                background:rgba(128,128,128,0.07);
+                border-radius:8px;">
+        <div style="display:flex;
+                    justify-content:space-between;
+                    margin-bottom:8px;">
+            <strong>SubSource</strong>
+            <span id="SodUsage_subsource">-- / --</span>
+        </div>
+        <div style="height:6px;
+                    background:rgba(128,128,128,0.25);
+                    border-radius:6px;
+                    overflow:hidden;">
+            <div id="SodBar_subsource"
+                 style="height:100%;
+                        width:0%;
+                        background:#00a4dc;">
+            </div>
+        </div>
+    </div>
+
+    <div style="padding:12px;
+                background:rgba(128,128,128,0.07);
+                border-radius:8px;">
+        <div style="display:flex;
+                    justify-content:space-between;
+                    margin-bottom:8px;">
+            <strong>YIFY Subtitles</strong>
+            <span id="SodUsage_yify">-- / --</span>
+        </div>
+        <div style="height:6px;
+                    background:rgba(128,128,128,0.25);
+                    border-radius:6px;
+                    overflow:hidden;">
+            <div id="SodBar_yify"
+                 style="height:100%;
+                        width:0%;
+                        background:#00a4dc;">
+            </div>
+        </div>
+    </div>
+
+    <div style="padding:12px;
+                background:rgba(128,128,128,0.07);
+                border-radius:8px;">
+        <div style="display:flex;
+                    justify-content:space-between;
+                    margin-bottom:8px;">
+            <strong>OpenSubtitles</strong>
+            <span id="SodUsage_opensubtitles">-- / --</span>
+        </div>
+        <div style="height:6px;
+                    background:rgba(128,128,128,0.25);
+                    border-radius:6px;
+                    overflow:hidden;">
+            <div id="SodBar_opensubtitles"
+                 style="height:100%;
+                        width:0%;
+                        background:#00a4dc;">
+            </div>
+        </div>
+    </div>
+</div>                        <div class="sodInputGrid">
+                            <div class="inputContainer">
+                                <label for="DailyDownloadLimit">
+                                    OpenSubtitles daily limit
+                                </label>
+                                <input is="emby-input"
+                                       type="number"
+                                       id="DailyDownloadLimit"
+                                       min="0"
+                                       max="1000"
+                                       required />
+                                <div class="fieldDescription">
+                                    Local download budget. The provider may enforce a lower limit.
+                                </div>
+                            </div>
+
+
+                            <div class="inputContainer">
+                                <label for="SubDlDailyLimit">
+                                    SubDL daily limit
+                                </label>
+                                <input is="emby-input"
+                                       type="number"
+                                       id="SubDlDailyLimit"
+                                       min="0"
+                                       max="1000"
+                                       required />
+                            </div>
+
+                            <div class="inputContainer">
+                                <label for="SubSourceDailyLimit">
+                                    SubSource daily limit
+                                </label>
+                                <input is="emby-input"
+                                       type="number"
+                                       id="SubSourceDailyLimit"
+                                       min="0"
+                                       max="1000"
+                                       required />
+                            </div>
+
+                            <div class="inputContainer">
+                                <label for="YifyDailyLimit">
+                                    YIFY Subtitles daily limit
+                                </label>
+                                <input is="emby-input"
+                                       type="number"
+                                       id="YifyDailyLimit"
+                                       min="0"
+                                       max="1000"
+                                       required />
+                            </div>
+                            <div class="inputContainer">
+                                <label for="RetryCooldownHours">
+                                    Retry cooldown (hours)
+                                </label>
+                                <input is="emby-input"
+                                       type="number"
+                                       id="RetryCooldownHours"
+                                       min="1"
+                                       max="168"
+                                       required />
+                            </div>
+                        </div>
+
+</details>
+
+                    </div>
+                </div>
+
+                <div class="sodFooterActions">
+                    <button is="emby-button"
+                            type="submit"
+                            class="raised button-submit block">
+                        <span>Save</span>
+                    </button>
+                </div>
+
+            </form>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        (function () {
+            const pluginId = 'a315ec72-8e90-4b89-a51f-65eb09f3e237';
+
+            const page = document.getElementById('SubtitlesOnDemandConfigPage');
+
+            const languages = [
+                'dan','eng','swe','nor','deu','fra','spa','ita','fin','nld'
+            ];
+
+            const checkboxFields = [
+                'Enabled',
+                'EnableMovies',
+                'EnableSeries',
+                'DryRun',
+                'CheckEmbeddedSubtitles',
+                'DownloadMissingLanguagesIndependently',
+                'SavePermanently',
+                'SkipMatchingAudioLanguage',
+                'RequirePerfectMatch',
+                'EnablePreparationVideo',
+                'RestrictPreparationToTestMovie'
+            ];
+
+            function field(id) {
+                return page.querySelector('#' + id);
+            }
+
+            page.addEventListener('pageshow', async function () {
+                Dashboard.showLoadingMsg();
+
+                try {
+                    const config = await ApiClient.getPluginConfiguration(pluginId);
+
+                    checkboxFields.forEach(id => {
+                        const el = field(id);
+                        if (el) {
+                            el.checked = config[id] === true;
+                        }
+                    });
+
+                    languages.forEach(code => {
+                        const el = field('lang_' + code);
+                        if (el) {
+                            el.checked = (config.PreferredLanguages || []).includes(code);
+                        }
+                    });
+
+                    field('DailyDownloadLimit').value = config.DailyDownloadLimit ?? 20;
+                    field('YifyDailyLimit').value =
+                        config.YifyDailyLimit ?? 50;
+                    field('SubSourceDailyLimit').value =
+                        config.SubSourceDailyLimit ?? 100;
+                    field('SubDlDailyLimit').value =
+                        config.SubDlDailyLimit ?? 50;
+                    field('RetryCooldownHours').value = config.RetryCooldownHours ?? 24;
+                    field('PreparationTestMovie').value =
+                        config.PreparationTestMovie ?? '';
+
+
+                } catch (error) {
+                    console.error(error);
+                    Dashboard.alert('Could not load plugin configuration.');
+                } finally {
+                    Dashboard.hideLoadingMsg();
+                }
+            });
+
+            page.querySelector('#SodConfigForm').addEventListener('submit', async function (event) {
+                event.preventDefault();
+
+                const selectedLanguages = languages.filter(code => {
+                    const el = field('lang_' + code);
+                    return el && el.checked;
+                });
+
+                if (selectedLanguages.length === 0) {
+                    Dashboard.alert('Select at least one subtitle language.');
+                    return;
+                }
+
+                Dashboard.showLoadingMsg();
+
+                try {
+                    const config = await ApiClient.getPluginConfiguration(pluginId);
+
+                    checkboxFields.forEach(id => {
+                        const el = field(id);
+                        if (el) {
+                            config[id] = el.checked;
+                        }
+                    });
+
+                    config.PreferredLanguages = selectedLanguages;
+                    config.DailyDownloadLimit = Number(field('DailyDownloadLimit').value);
+                    config.YifyDailyLimit =
+                        Number(field('YifyDailyLimit').value);
+                    config.SubSourceDailyLimit =
+                        Number(field('SubSourceDailyLimit').value);
+                    config.SubDlDailyLimit =
+                        Number(field('SubDlDailyLimit').value);
+                    config.RetryCooldownHours = Number(field('RetryCooldownHours').value);
+                    config.PreparationTestMovie =
+                        field('PreparationTestMovie').value.trim();
+
+
+                    const result = await ApiClient.updatePluginConfiguration(pluginId, config);
+                    Dashboard.processPluginConfigurationUpdateResult(result);
+
+                } catch (error) {
+                    console.error(error);
+                    Dashboard.alert('Could not save plugin configuration.');
+                } finally {
+                    Dashboard.hideLoadingMsg();
+                }
+            });
+        })();
+
+        (function () {
+            const page = document.getElementById(
+                'SubtitlesOnDemandConfigPage'
+            );
+
+            let timer = null;
+
+            async function refreshStatistics() {
+                try {
+                    const stats = await ApiClient.ajax({
+                        type: 'GET',
+                        url: ApiClient.getUrl(
+                            'SubtitlesOnDemand/Statistics'
+                        ),
+                        dataType: 'json'
+                    });
+
+
+                    const providers =
+                        stats.Providers ?? stats.providers ?? [];
+
+                    for (const p of providers) {
+                        const key = p.Provider ?? p.provider;
+                        const used = p.Used ?? p.used;
+                        const limit = p.Limit ?? p.limit;
+
+                        const counter = page.querySelector(
+                            '#SodUsage_' + key
+                        );
+
+                        const bar = page.querySelector(
+                            '#SodBar_' + key
+                        );
+
+                        if (!counter || !bar) continue;
+
+                        counter.textContent =
+                            used + ' / ' + limit;
+
+                        const percent = limit > 0
+                            ? Math.min(100, used / limit * 100)
+                            : 0;
+
+                        bar.style.width = percent + '%';
+
+                        bar.style.background =
+                            percent >= 100 ? '#e53935' :
+                            percent >= 80 ? '#ffa726' :
+                            '#00a4dc';
+                    }
+
+                    const used = stats.Used ?? stats.used;
+                    const limit = stats.Limit ?? stats.limit;
+                    const remaining =
+                        stats.Remaining ?? stats.remaining;
+
+                    const reset =
+                        stats.ResetUtc ?? stats.resetUtc;
+
+                    const percent = limit > 0
+                        ? Math.min(100, used / limit * 100)
+                        : 0;
+
+                    page.querySelector(
+                        '#SodDownloadsUsed'
+                    ).textContent = used;
+
+                    page.querySelector(
+                        '#SodDownloadsLimit'
+                    ).textContent = limit;
+
+                    page.querySelector(
+                        '#SodDownloadsRemaining'
+                    ).textContent = remaining;
+
+                    const bar = page.querySelector(
+                        '#SodDownloadProgress'
+                    );
+
+                    bar.style.width = percent + '%';
+
+                    bar.style.background =
+                        percent >= 100 ? '#e53935' :
+                        percent >= 80  ? '#ffa726' :
+                        '#00a4dc';
+
+                    page.querySelector(
+                        '#SodStatisticsStatus'
+                    ).textContent =
+                        'Daily reset: ' +
+                        new Date(reset).toLocaleString();
+
+                } catch (error) {
+                    console.error(
+                        'SOD statistics error:', error
+                    );
+
+                    page.querySelector(
+                        '#SodStatisticsStatus'
+                    ).textContent =
+                        'Download statistics unavailable.';
+                }
+            }
+
+            page.addEventListener('pageshow', function () {
+                clearInterval(timer);
+                refreshStatistics();
+                timer = setInterval(
+                    refreshStatistics, 30000
+                );
+            });
+
+            page.addEventListener('pagehide', function () {
+                clearInterval(timer);
+                timer = null;
+            });
+        })();
+    </script>
+</div>
+</body>
+</html>

@@ -1,0 +1,553 @@
+using MediaBrowser.Model.Providers;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Subtitles;
+using MediaBrowser.Model.Entities;
+using MediaBrowser.Common.Configuration;
+using Microsoft.Extensions.Logging;
+using System.Text.Json;
+
+namespace Jellyfin.Plugin.SubtitlesOnDemand;
+
+public sealed class SubtitleDownloader
+{
+    private readonly ISubtitleManager _subtitleManager;
+    private readonly ILogger<SubtitleDownloader> _logger;
+    private readonly SemaphoreSlim _lock = new(1, 1);
+    private readonly string _stateFile;
+
+    public sealed class DownloadState
+    {
+        public string Date { get; set; } = "";
+        public int Downloads { get; set; }
+
+        public Dictionary<string, int>? ProviderDownloads
+            { get; set; }
+
+
+        public Dictionary<string, DateTimeOffset> Attempts
+            { get; set; } = new();
+    }
+
+    public SubtitleDownloader(
+        ISubtitleManager subtitleManager,
+        IApplicationPaths applicationPaths,
+        ILogger<SubtitleDownloader> logger)
+    {
+        _subtitleManager = subtitleManager;
+        _logger = logger;
+
+        _stateFile = Path.Combine(
+            applicationPaths.DataPath,
+            "subtitles-on-demand.json");
+    }
+
+    private DownloadState LoadState()
+    {
+        if (!File.Exists(_stateFile))
+            return new DownloadState();
+
+        return JsonSerializer.Deserialize<DownloadState>(
+            File.ReadAllText(_stateFile))
+            ?? throw new InvalidOperationException(
+                "Invalid subtitle download history");
+    }
+
+    private static Dictionary<string, int> GetLimits(
+        PluginConfiguration config)
+    {
+        return new Dictionary<string, int>
+        {
+            ["subdl"] = Math.Max(0, config.SubDlDailyLimit),
+            ["subsource"] = Math.Max(0, config.SubSourceDailyLimit),
+            ["yify"] = Math.Max(0, config.YifyDailyLimit),
+            ["opensubtitles"] = Math.Max(0, config.DailyDownloadLimit)
+        };
+    }
+
+    private DownloadState GetTodayState()
+    {
+        var state = LoadState();
+        var today = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd");
+
+        if (state.Date != today)
+        {
+            state.Date = today;
+            state.Downloads = 0;
+            state.ProviderDownloads = new();
+        }
+
+        // Conservatively migrate legacy usage to OpenSubtitles.
+        state.ProviderDownloads ??= new Dictionary<string, int>
+        {
+            ["opensubtitles"] = state.Downloads
+        };
+
+        return state;
+    }
+
+    private static int ProviderUsed(
+        DownloadState state, string provider)
+    {
+        return state.ProviderDownloads!
+            .GetValueOrDefault(provider, 0);
+    }
+
+    private static string IdentifyProvider(
+        RemoteSubtitleInfo candidate)
+    {
+        var provider = candidate.ProviderName ?? "";
+        var comment = candidate.Comment ?? "";
+
+        if (provider.Equals("Open Subtitles",
+            StringComparison.OrdinalIgnoreCase))
+            return "opensubtitles";
+
+        if (!provider.Equals("subbuzz",
+            StringComparison.OrdinalIgnoreCase))
+            return "";
+
+        if (comment.StartsWith("[subdl.com]",
+            StringComparison.OrdinalIgnoreCase))
+            return "subdl";
+
+        if (comment.StartsWith("[subsource.net]",
+            StringComparison.OrdinalIgnoreCase))
+            return "subsource";
+
+        if (comment.StartsWith("[YIFY Subtitles]",
+            StringComparison.OrdinalIgnoreCase))
+            return "yify";
+
+        return "";
+    }
+
+    private static bool HasBudget(
+        DownloadState state,
+        Dictionary<string, int> limits)
+    {
+        return limits.Any(p =>
+            ProviderUsed(state, p.Key) < p.Value);
+    }
+
+    public object GetDailyStatistics()
+    {
+        var config = Plugin.Instance?.Configuration
+            ?? new PluginConfiguration();
+
+        var state = GetTodayState();
+        var limits = GetLimits(config);
+
+        var providers = limits.Select(p => new
+        {
+            Provider = p.Key,
+            Used = ProviderUsed(state, p.Key),
+            Limit = p.Value,
+            Remaining = Math.Max(
+                0, p.Value - ProviderUsed(state, p.Key))
+        }).ToArray();
+
+        return new
+        {
+            Date = state.Date,
+            Used = providers.Sum(p => p.Used),
+            Limit = providers.Sum(p => p.Limit),
+            Remaining = providers.Sum(p => p.Remaining),
+            Providers = providers,
+            ResetUtc = DateTime.UtcNow.Date.AddDays(1)
+        };
+    }
+
+    private void SaveState(DownloadState state)
+    {
+        File.WriteAllText(
+            _stateFile + ".tmp",
+            JsonSerializer.Serialize(state));
+
+        File.Move(
+            _stateFile + ".tmp",
+            _stateFile,
+            true);
+    }
+
+    private static string NormalizeLanguage(string? language)
+    {
+        return language?.ToLowerInvariant() switch
+        {
+            "da" or "dan" or "danish" => "dan",
+            "en" or "eng" or "english" => "eng",
+            _ => language?.ToLowerInvariant() ?? ""
+        };
+    }
+
+    private HashSet<string> GetExistingSubtitleLanguages(
+        Video video,
+        PluginConfiguration config)
+    {
+        var existing = video.GetMediaStreams()
+            .Where(s =>
+                s.Type == MediaStreamType.Subtitle &&
+                !s.IsForced &&
+                (config.CheckEmbeddedSubtitles || s.IsExternal))
+            .Select(s => NormalizeLanguage(s.Language))
+            .ToHashSet();
+
+        try
+        {
+            var directory = Path.GetDirectoryName(video.Path);
+            var basename = Path.GetFileNameWithoutExtension(video.Path);
+
+            if (string.IsNullOrWhiteSpace(directory) ||
+                string.IsNullOrWhiteSpace(basename) ||
+                !Directory.Exists(directory))
+                return existing;
+
+            var extensions = new HashSet<string>(
+                StringComparer.OrdinalIgnoreCase)
+            {
+                ".srt", ".ass", ".ssa", ".vtt"
+            };
+
+            var languages = config.PreferredLanguages
+                .Select(NormalizeLanguage)
+                .ToHashSet();
+
+            foreach (var file in Directory.EnumerateFiles(directory))
+            {
+                if (!extensions.Contains(Path.GetExtension(file)))
+                    continue;
+
+                var name = Path.GetFileNameWithoutExtension(file);
+                var prefix = basename + ".";
+
+                if (!name.StartsWith(
+                    prefix, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var tags = name.Substring(prefix.Length)
+                    .Split('.', StringSplitOptions.RemoveEmptyEntries);
+
+                if (tags.Any(t => t.Equals(
+                    "forced", StringComparison.OrdinalIgnoreCase)))
+                    continue;
+
+                foreach (var tag in tags)
+                {
+                    var language = NormalizeLanguage(tag);
+
+                    if (languages.Contains(language))
+                        existing.Add(language);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "SOD: Could not inspect local subtitles for {Name}",
+                video.Name);
+        }
+
+        return existing;
+    }
+
+    public bool NeedsPreparation(Video video)
+    {
+        var config = Plugin.Instance?.Configuration;
+
+        if (config == null ||
+            !config.Enabled ||
+            config.DryRun ||
+            !config.SavePermanently)
+            return false;
+
+        var now = DateTimeOffset.UtcNow;
+        var state = GetTodayState();
+
+        if (!HasBudget(state, GetLimits(config)))
+            return false;
+
+        var existing = GetExistingSubtitleLanguages(video, config);
+
+        var languages = config.PreferredLanguages
+            .Select(NormalizeLanguage)
+            .Where(l => !string.IsNullOrWhiteSpace(l))
+            .Distinct()
+            .ToArray();
+
+        if (!config.DownloadMissingLanguagesIndependently &&
+            languages.Any(existing.Contains))
+            return false;
+
+        var audio = video.GetMediaStreams()
+            .Where(s => s.Type == MediaStreamType.Audio)
+            .Select(s => NormalizeLanguage(s.Language))
+            .ToHashSet();
+
+        foreach (var language in languages)
+        {
+            if (existing.Contains(language))
+                continue;
+
+            if (config.SkipMatchingAudioLanguage &&
+                audio.Contains(language))
+                continue;
+
+            var key = $"{video.Id:N}:{language}";
+
+            if (state.Attempts.TryGetValue(key, out var previous) &&
+                previous > now.AddHours(-config.RetryCooldownHours))
+                continue;
+
+            return true;
+        }
+
+        return false;
+    }
+
+    public async Task ProcessAsync(
+        Video video,
+        CancellationToken cancellationToken)
+    {
+        await _lock.WaitAsync(cancellationToken);
+
+        try
+        {
+            var config = Plugin.Instance?.Configuration;
+
+            if (config == null || !config.Enabled)
+                return;
+
+            var state = GetTodayState();
+            var now = DateTimeOffset.UtcNow;
+            var limits = GetLimits(config);
+
+            foreach (var key in state.Attempts
+                .Where(x => x.Value < now.AddDays(-7))
+                .Select(x => x.Key).ToArray())
+            {
+                state.Attempts.Remove(key);
+            }
+
+            var streams = video.GetMediaStreams();
+
+            var existing =
+                GetExistingSubtitleLanguages(video, config);
+
+            var audio = streams
+                .Where(s => s.Type == MediaStreamType.Audio)
+                .Select(s => NormalizeLanguage(s.Language))
+                .ToHashSet();
+
+            var languages = config.PreferredLanguages
+                .Select(NormalizeLanguage)
+                .Where(l => !string.IsNullOrWhiteSpace(l))
+                .Distinct()
+                .OrderBy(l => l == "dan" ? 0 : 1)
+                .ToArray();
+
+            if (!config.DownloadMissingLanguagesIndependently &&
+                languages.Any(existing.Contains))
+                return;
+
+            foreach (var language in languages)
+            {
+                if (existing.Contains(language))
+                {
+                    _logger.LogInformation(
+                        "SOD: {Name} already has {Language} subtitles",
+                        video.Name, language);
+
+                    continue;
+                }
+
+                if (config.SkipMatchingAudioLanguage &&
+                    audio.Contains(language))
+                    continue;
+
+                _logger.LogInformation(
+                    "SOD: {Name} is missing {Language} subtitles",
+                    video.Name, language);
+
+                if (config.DryRun)
+                {
+                    _logger.LogInformation(
+                        "SOD: DRY RUN - would search for {Language} " +
+                        "subtitles for {Name}",
+                        language, video.Name);
+
+                    continue;
+                }
+
+                if (!config.SavePermanently)
+                    continue;
+
+                if (!HasBudget(state, limits))
+                {
+                    _logger.LogInformation(
+                        "SOD: All local provider budgets exhausted");
+
+                    break;
+                }
+
+                var attemptKey = $"{video.Id:N}:{language}";
+
+                if (state.Attempts.TryGetValue(
+                    attemptKey, out var previousAttempt) &&
+                    previousAttempt >
+                        now.AddHours(-config.RetryCooldownHours))
+                {
+                    continue;
+                }
+
+                state.Attempts[attemptKey] = now;
+                SaveState(state);
+
+                try
+                {
+                    var results =
+                        await _subtitleManager.SearchSubtitles(
+                            video,
+                            language,
+                            config.RequirePerfectMatch,
+                            false,
+                            cancellationToken);
+
+                    foreach (var candidate in results)
+                    {
+                        _logger.LogInformation(
+                            "SOD CANDIDATE: Provider={Provider} | " +
+                            "Name={Name} | Comment={Comment} | " +
+                            "FPS={FPS} | HashMatch={HashMatch} | " +
+                            "Downloads={Downloads} | Rating={Rating} | " +
+                            "AI={AI} | Machine={Machine} | " +
+                            "Forced={Forced} | SDH={SDH}",
+                            candidate.ProviderName,
+                            candidate.Name,
+                            candidate.Comment,
+                            candidate.FrameRate,
+                            candidate.IsHashMatch,
+                            candidate.DownloadCount,
+                            candidate.CommunityRating,
+                            candidate.AiTranslated,
+                            candidate.MachineTranslated,
+                            candidate.Forced,
+                            candidate.HearingImpaired);
+                    }
+
+                    var candidates = results
+                        .Where(c =>
+                            !string.IsNullOrWhiteSpace(c.Id) &&
+                            c.Forced != true)
+                        .Select(c => new
+                        {
+                            Subtitle = c,
+                            Provider = IdentifyProvider(c)
+                        })
+                        .Where(c => limits.ContainsKey(c.Provider))
+                        .OrderByDescending(c =>
+                            c.Subtitle.IsHashMatch == true)
+                        .ThenBy(c =>
+                            c.Subtitle.MachineTranslated == true ||
+                            c.Subtitle.AiTranslated == true)
+                        .ThenBy(c => c.Provider switch
+                        {
+                            "subdl" => 0,
+                            "subsource" => 1,
+                            "yify" => 2,
+                            "opensubtitles" => 3,
+                            _ => 99
+                        })
+                        .ThenBy(c =>
+                            c.Subtitle.HearingImpaired == true)
+                        .ThenByDescending(c =>
+                            c.Subtitle.DownloadCount)
+                        .GroupBy(c => c.Provider)
+                        .Select(g => g.First())
+                        .ToArray();
+
+                    var downloaded = false;
+
+                    foreach (var candidate in candidates)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+
+                        var provider = candidate.Provider;
+
+                        if (ProviderUsed(state, provider) >=
+                            limits[provider])
+                        {
+                            _logger.LogInformation(
+                                "SOD: Skipping exhausted provider {Provider}",
+                                provider);
+                            continue;
+                        }
+
+                        _logger.LogInformation(
+                            "SOD SELECTED: {Provider} | {Name} | {Language}",
+                            provider,
+                            candidate.Subtitle.Name,
+                            language);
+
+                        // Reserve quota before attempting download.
+                        state.ProviderDownloads![provider] =
+                            ProviderUsed(state, provider) + 1;
+
+                        state.Downloads++;
+                        SaveState(state);
+
+                        try
+                        {
+                            await _subtitleManager.DownloadSubtitles(
+                                video,
+                                candidate.Subtitle.Id,
+                                cancellationToken);
+
+                            downloaded = true;
+
+                            _logger.LogInformation(
+                                "SOD: Download completed for {Name}, " +
+                                "{Language}, provider {Provider}, " +
+                                "usage {Used}/{Limit}",
+                                video.Name,
+                                language,
+                                provider,
+                                ProviderUsed(state, provider),
+                                limits[provider]);
+
+                            break;
+                        }
+                        catch (Exception ex)
+                            when (ex is not OperationCanceledException)
+                        {
+                            _logger.LogWarning(
+                                ex,
+                                "SOD: Provider {Provider} failed. " +
+                                "Trying next eligible provider.",
+                                provider);
+                        }
+                    }
+
+                    if (!downloaded)
+                    {
+                        _logger.LogInformation(
+                            "SOD: No eligible {Language} subtitles " +
+                            "downloaded for {Name}",
+                            language,
+                            video.Name);
+                    }
+                }
+                catch (Exception ex)
+                    when (ex is not OperationCanceledException)
+                {
+                    _logger.LogError(ex,
+                        "SOD: Subtitle download failed for {Name}",
+                        video.Name);
+                }
+            }
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+}

@@ -1,0 +1,42 @@
+# Build output
+build/
+**/bin/
+**/obj/
+
+# Local Jellyfin references
+references/
+
+# Development and testing
+inspect/
+sync-test/
+backups/
+installed-backup/
+*.bak
+*.backup
+*.bak.*
+*-backup
+
+# Binary files
+*.dll
+*.pdb
+*.zip
+*.tar.gz
+
+# Credentials and private data
+.env
+.env.*
+*.key
+*.pem
+*secrets*
+subtitles-on-demand.json
+
+# Downloaded subtitles and streams
+*.srt
+*.ass
+*.vtt
+*.strm
+
+# IDE files
+.vscode/
+.idea/
+.vs/

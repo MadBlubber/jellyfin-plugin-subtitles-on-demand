@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Jellyfin.Plugin.SubtitlesOnDemand</AssemblyName>
+    <RootNamespace>Jellyfin.Plugin.SubtitlesOnDemand</RootNamespace>
+    <Version>1.0.0.0</Version>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="../references/MediaBrowser.*.dll">
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="../references/Jellyfin.*.dll">
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="../references/Microsoft.Extensions.*.dll">
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Configuration/configPage.html" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+</Project>
