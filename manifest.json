@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/MadBlubber/jellyfin-plugin-subtitles-on-demand/main/logo.png",
     "versions": [
       {
+        "version": "1.0.2.0",
+        "changelog": "Alpha release 1.0.2.0.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/MadBlubber/jellyfin-plugin-subtitles-on-demand/releases/download/v1.0.2.0/SubtitlesOnDemand.zip",
+        "checksum": "53e2fef047dd8f13533c33000019b8a5",
+        "timestamp": "2026-11-29T14:09:14.926172+00:00"
+      },
+      {
         "version": "1.0.1.0",
         "changelog": "First alpha release.",
         "targetAbi": "12.4.0.0",
