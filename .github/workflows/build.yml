@@ -29,9 +29,21 @@ jobs:
       - name: Build plugin
         run: dotnet build src/SubtitlesOnDemand.csproj -c Release --no-restore -o build
 
-      - name: Upload compiled plugin
-        uses: actions/upload-artifact@v4
+      - name: Package plugin
+        run: |
+          mkdir -p package release
+          cp build/Jellyfin.Plugin.SubtitlesOnDemand.dll package/
+          cp logo.png package/
+
+          cd package
+          zip -9 ../release/SubtitlesOnDemand.zip *
+          cd ..
+
+          md5sum release/SubtitlesOnDemand.zip > release/checksum.md5
+
+      - name: Upload packaged plugin
+        uses: actions/upload-artifact@v6
         with:
           name: SubtitlesOnDemand
-          path: build/Jellyfin.Plugin.SubtitlesOnDemand.dll
+          path: release/
           if-no-files-found: error
