@@ -30,4 +30,13 @@ public class PluginConfiguration : BasePluginConfiguration
     public string PreparationTestMovie { get; set; } =
         string.Empty;
 
+
+    // Audio-based subtitle synchronization.
+    public bool EnableSynchronization { get; set; } = false;
+    public bool SynchronizeExistingSubtitles { get; set; } = true;
+    public bool EnableSpeechCache { get; set; } = true;
+
+    public int SynchronizationRetryCooldownHours { get; set; } = 24;
+    public int SynchronizationTimeoutSeconds { get; set; } = 30;
+
 }

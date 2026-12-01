@@ -11,17 +11,17 @@ namespace Jellyfin.Plugin.SubtitlesOnDemand;
 public sealed class PlaybackMonitor : IHostedService
 {
     private readonly ISessionManager _sessionManager;
-    private readonly SubtitleDownloader _downloader;
+    private readonly SubtitlePreparationService _preparation;
     private readonly ILogger<PlaybackMonitor> _logger;
 
     public PlaybackMonitor(
         ISessionManager sessionManager,
         ILogger<PlaybackMonitor> logger,
-        SubtitleDownloader downloader)
+        SubtitlePreparationService preparation)
     {
         _sessionManager = sessionManager;
         _logger = logger;
-        _downloader = downloader;
+        _preparation = preparation;
     }
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -50,6 +50,70 @@ public sealed class PlaybackMonitor : IHostedService
     {
         try
         {
+            // Automatically advance our preparation videos
+            // when subtitle preparation has finished.
+            if ((e.Item?.Name ==
+                    "Subtitles On Demand - Synchronizing" ||
+                 e.Item?.Name ==
+                    "Subtitles On Demand - Preparing") &&
+                e.Session != null)
+            {
+                var session = e.Session;
+                var introId = e.Item.Id;
+                var playSessionId = e.PlaySessionId;
+
+                if (!session.SupportsRemoteControl)
+                {
+                    _logger.LogInformation(
+                        "SOD ADVANCE: Remote control unavailable; " +
+                        "using normal intro duration"
+                    );
+
+                    return;
+                }
+
+                _logger.LogInformation(
+                    "SOD ADVANCE: Waiting for preparation completion"
+                );
+
+                var deadline = DateTime.UtcNow.AddSeconds(38);
+
+                // Allow the playback session to initialize.
+                await Task.Delay(500);
+
+                while (PreparationIntroProvider.IsPreparationRunning)
+                {
+                    if (DateTime.UtcNow >= deadline ||
+                        session.NowPlayingItem?.Id != introId)
+                        return;
+
+                    await Task.Delay(250);
+                }
+
+                if (session.SupportsRemoteControl &&
+                    session.NowPlayingItem?.Id == introId &&
+                    DateTime.UtcNow < deadline)
+                {
+                    _logger.LogInformation(
+                        "SOD ADVANCE: Preparation finished; " +
+                        "sending NextTrack"
+                    );
+
+                    await _sessionManager.SendPlaystateCommand(
+                        session.Id,
+                        session.Id,
+                        new MediaBrowser.Model.Session.PlaystateRequest
+                        {
+                            Command = MediaBrowser.Model.Session
+                                .PlaystateCommand.NextTrack
+                        },
+                        CancellationToken.None
+                    );
+                }
+
+                return;
+            }
+
             var config = Plugin.Instance?.Configuration;
 
             if (config == null || !config.Enabled)
@@ -79,9 +143,13 @@ public sealed class PlaybackMonitor : IHostedService
 
             if (item is Video video)
             {
+                // Stop outstanding preparation before
+                // allowing further background work.
+                _preparation.CancelPreparation(video.Id);
+
                 using var timeout = new CancellationTokenSource(
                     TimeSpan.FromMinutes(2));
-                await Task.Run(() => _downloader.ProcessAsync(
+                await Task.Run(() => _preparation.ProcessAsync(
                     video, timeout.Token));
             }
         }

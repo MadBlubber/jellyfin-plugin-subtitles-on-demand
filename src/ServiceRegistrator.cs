@@ -12,6 +12,8 @@ public sealed class ServiceRegistrator : IPluginServiceRegistrator
     {
         serviceCollection.AddSingleton<ProviderDetection>();
         serviceCollection.AddSingleton<SubtitleDownloader>();
+        serviceCollection.AddSingleton<SubtitleSynchronizationService>();
+        serviceCollection.AddSingleton<SubtitlePreparationService>();
         serviceCollection.AddHostedService<PlaybackMonitor>();
     }
 }

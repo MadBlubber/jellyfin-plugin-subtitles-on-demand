@@ -344,6 +344,13 @@
         Advanced
     </button>
     <button type="button" role="tab"
+            id="SodTab_sync"
+            data-sod-tab="sync"
+            aria-selected="false"
+            aria-controls="SodPanel_sync">
+        Synchronization
+    </button>
+    <button type="button" role="tab"
             id="SodTab_setup"
             data-sod-tab="setup"
             aria-selected="false"
@@ -699,6 +706,122 @@
                         </div>
                     </div>
 </div></section>
+
+<section class="sodTabPanel"
+         id="SodPanel_sync"
+         role="tabpanel"
+         aria-labelledby="SodTab_sync"
+         hidden>
+
+    <div class="sodMainGrid">
+
+        <div class="sodCard sodCompact">
+            <h3>Audio-based synchronization</h3>
+
+            <div class="checkboxContainer">
+                <label>
+                    <input is="emby-checkbox"
+                           type="checkbox"
+                           id="EnableSynchronization"/>
+                    <span>Enable automatic synchronization</span>
+                </label>
+            </div>
+
+            <div class="fieldDescription">
+                Automatically detect and correct subtitle timing
+                offsets and progressive drift using Silero AI
+                speech detection.
+            </div>
+
+            <div class="checkboxContainer">
+                <label>
+                    <input is="emby-checkbox"
+                           type="checkbox"
+                           id="SynchronizeExistingSubtitles"/>
+                    <span>Synchronize existing subtitles</span>
+                </label>
+            </div>
+
+            <div class="fieldDescription">
+                Check existing external subtitles in addition
+                to newly downloaded subtitles.
+            </div>
+
+            <div class="checkboxContainer">
+                <label>
+                    <input is="emby-checkbox"
+                           type="checkbox"
+                           id="EnableSpeechCache"/>
+                    <span>Enable persistent speech cache</span>
+                </label>
+            </div>
+
+            <div class="fieldDescription">
+                Reuse previously analyzed speech data to avoid
+                extracting the same audio again.
+            </div>
+        </div>
+
+        <div class="sodCard sodCompact">
+            <h3>Performance and retry settings</h3>
+
+            <div class="inputContainer">
+                <label for="SynchronizationTimeoutSeconds">
+                    Synchronization timeout (seconds)
+                </label>
+                <input is="emby-input"
+                       type="number"
+                       id="SynchronizationTimeoutSeconds"
+                       min="5"
+                       max="120"
+                       required/>
+            </div>
+
+            <div class="fieldDescription">
+                Maximum time allowed for synchronization work.
+                Playback may begin before this limit is reached.
+            </div>
+
+            <div class="inputContainer">
+                <label for="SynchronizationRetryCooldownHours">
+                    Synchronization retry cooldown (hours)
+                </label>
+                <input is="emby-input"
+                       type="number"
+                       id="SynchronizationRetryCooldownHours"
+                       min="1"
+                       max="168"
+                       required/>
+            </div>
+
+            <div class="fieldDescription">
+                Time before retrying a subtitle that produced
+                insufficient synchronization confidence.
+            </div>
+        </div>
+
+        <div class="sodCard sodWide">
+            <h3>Subtitle protection</h3>
+
+            <ul>
+                <li>Original subtitles are backed up before correction.</li>
+                <li>Corrected subtitles replace the original file.</li>
+                <li>No duplicate subtitle tracks are created.</li>
+                <li>Low-confidence results leave subtitles unchanged.</li>
+                <li>Previously verified subtitles are not processed again.</li>
+                <li>Embedded subtitles are never modified.</li>
+            </ul>
+
+            <div class="fieldDescription">
+                Synchronization currently supports external UTF-8 SRT
+                subtitles. This feature is experimental and initially
+                supports movie preparation on compatible clients.
+            </div>
+        </div>
+
+    </div>
+</section>
+
 <section class="sodTabPanel" id="SodPanel_setup" role="tabpanel" aria-labelledby="SodTab_setup" hidden><div class="sodMainGrid">
 <div class="sodCard sodWide" id="SodProviderGuide">
                         <h3>Subtitle providers</h3>
@@ -1082,7 +1205,10 @@
                 'SkipMatchingAudioLanguage',
                 'RequirePerfectMatch',
                 'EnablePreparationVideo',
-                'RestrictPreparationToTestMovie'
+                'RestrictPreparationToTestMovie',
+                'EnableSynchronization',
+                'SynchronizeExistingSubtitles',
+                'EnableSpeechCache'
             ];
 
             function field(id) {
@@ -1119,6 +1245,12 @@
                     field('SubDlDailyLimit').value =
                         config.SubDlDailyLimit ?? 50;
                     field('RetryCooldownHours').value = config.RetryCooldownHours ?? 24;
+
+                    field('SynchronizationTimeoutSeconds').value =
+                        config.SynchronizationTimeoutSeconds ?? 30;
+
+                    field('SynchronizationRetryCooldownHours').value =
+                        config.SynchronizationRetryCooldownHours ?? 24;
                     field('PreparationTestMovie').value =
                         config.PreparationTestMovie ?? '';
 
@@ -1164,6 +1296,12 @@
                     config.SubDlDailyLimit =
                         Number(field('SubDlDailyLimit').value);
                     config.RetryCooldownHours = Number(field('RetryCooldownHours').value);
+
+                    config.SynchronizationTimeoutSeconds =
+                        Number(field('SynchronizationTimeoutSeconds').value);
+
+                    config.SynchronizationRetryCooldownHours =
+                        Number(field('SynchronizationRetryCooldownHours').value);
                     config.PreparationTestMovie =
                         field('PreparationTestMovie').value.trim();
 

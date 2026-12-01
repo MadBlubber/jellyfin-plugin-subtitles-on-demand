@@ -42,3 +42,9 @@ subtitles-on-demand.json
 .vs/
 
 /build-nuget/
+
+# Version 2 development artifacts
+/build-v2*/
+/package-v2*/
+/rollback-v1-*/
+/adasd
