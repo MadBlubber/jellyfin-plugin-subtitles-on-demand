@@ -18,6 +18,12 @@ Designed for large media libraries and streaming-based
 collections, it avoids unnecessary background downloads
 and helps preserve subtitle provider quotas.
 
+> **Experimental v2 release**
+>
+> Version 2 introduces audio-based subtitle synchronization.
+> Version 2.0.1.0 is packaged for Linux x64 only.
+> Synchronization is disabled by default.
+
 ## Features
 
 - Automatic on-demand subtitle downloads
@@ -35,6 +41,15 @@ and helps preserve subtitle provider quotas.
 - Live download statistics
 - Built-in provider setup guides
 - Playback preparation screen on compatible clients
+- Optional audio-based subtitle synchronization
+- Local speech detection using Silero VAD
+- Automatic subtitle offset and timing drift correction
+- Adaptive audio sampling
+- Persistent speech analysis cache
+- Confidence-based synchronization decisions
+- Automatic backup of original subtitles
+- Synchronization history and retry cooldown
+- Experimental dynamic playback preparation duration
 
 ## Requirements
 
@@ -42,8 +57,20 @@ and helps preserve subtitle provider quotas.
 - At least one supported subtitle provider
 - Write access to media directories for permanent subtitle storage
 
-Currently tested on Jellyfin running in Docker on Linux,
+Version 2.0.1.0 requires:
+
+- Linux x64 (AMD64)
+- Jellyfin-compatible FFmpeg and FFprobe
+- Write access to Jellyfin's data directory
+
+The packaged synchronization runtime is not currently
+supported on Windows, macOS or ARM64.
+
+Tested on Jellyfin running in Docker on Linux x64,
 using Jellyfin Web and Android TV clients.
+
+Synchronization runs locally without a separate
+Python installation, Docker service or external AI API.
 
 ## Installation
 
@@ -123,6 +150,16 @@ Manual subtitle searches remain available.
 - Configure retry cooldown.
 - Enable dry-run mode for testing.
 
+### Synchronization
+
+- Enable or disable audio-based synchronization.
+- Choose whether existing external subtitles are synchronized.
+- Enable persistent speech analysis caching.
+- Configure synchronization retry cooldown.
+- Configure synchronization timeout.
+
+Synchronization is optional and disabled by default.
+
 ### Setup & guides
 
 - View detected subtitle providers.
@@ -145,7 +182,53 @@ missing subtitles.
 Downloaded subtitles are stored permanently when enabled,
 so they can be reused during future playback.
 
+## Audio-based subtitle synchronization
+
+When enabled, the plugin analyzes short audio samples
+from the movie using the Silero VAD speech detection model.
+
+Detected speech is compared with subtitle timing to
+estimate both constant offsets and progressive timing drift.
+
+The plugin:
+
+1. Selects audio sample positions across the movie.
+2. Extracts and analyzes audio locally.
+3. Calculates subtitle alignment and confidence.
+4. Backs up the original subtitle before correcting it.
+5. Updates the existing subtitle file in place.
+6. Records the result to avoid unnecessary repeat analysis.
+
+Subtitles that are already aligned or have insufficient
+alignment confidence are left unchanged.
+
+Speech analysis can be cached and reused for subsequent
+subtitle synchronization attempts.
+
+## Dynamic playback preparation
+
+Compatible clients can receive a remote playback command
+when subtitle preparation finishes, allowing the movie
+to start without waiting for the full preparation video.
+
+Remote intro advancement has been demonstrated on
+Android TV. Completion-based advancement is experimental.
+
+Unsupported clients retain the normal preparation duration.
+
 ## Known limitations
+
+- Synchronization currently supports external UTF-8 SRT
+  subtitles during compatible movie preparation.
+- Embedded subtitle tracks are never modified.
+- Synchronization analyzes the first audio track.
+- Speech alignment cannot verify translation accuracy
+  or detect incorrectly labelled subtitle languages.
+- Low-confidence alignment results are left unchanged.
+- Synchronization may time out on slow streaming sources.
+- Automatic intro advancement is experimental.
+- Concurrent preparation jobs may delay intro advancement.
+- Jellyfin Web may require the full preparation duration.
 
 - Playback preparation requires a compatible client
   with custom cinema intros enabled.
@@ -178,19 +261,25 @@ Remove any API keys, passwords and private information
 before sharing logs.
 
 ## Planned features
-
-- Automatic audio-based subtitle synchronization
-- Adaptive audio sampling
-- Persistent audio analysis cache
 - Improved subtitle release matching
 - Automatic season prefetching
-- Dynamic playback preparation screen
 - Provider quota notifications
 - Expanded cross-platform testing
 
 ## Credits
 
 Built for the Jellyfin community.
+
+Third-party components used for subtitle synchronization:
+
+| Component | Version | License |
+|---|---|---|
+| [Silero VAD](https://github.com/snakers4/silero-vad) | 6.3 | MIT |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | 1.23.2 | MIT |
+| System.Numerics.Tensors | 9.0.0 | MIT |
+
+Third-party licenses and notices are included in the
+[licenses](licenses/) directory and distributed release packages.
 
 This project is independent and is not officially
 affiliated with Jellyfin or the supported subtitle providers.

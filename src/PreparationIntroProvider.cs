@@ -11,12 +11,16 @@ namespace Jellyfin.Plugin.SubtitlesOnDemand;
 public sealed class PreparationIntroProvider : IIntroProvider
 {
     private readonly ILogger<PreparationIntroProvider> _logger;
-    private readonly SubtitleDownloader _downloader;
+    private readonly SubtitlePreparationService _preparation;
     private readonly ILibraryManager _libraryManager;
 
     private static readonly ConcurrentDictionary<Guid, byte>
         ActiveJobs = new();
 
+
+
+    public static bool IsPreparationRunning =>
+        !ActiveJobs.IsEmpty;
 
     private readonly string _introPath;
 
@@ -29,12 +33,12 @@ public sealed class PreparationIntroProvider : IIntroProvider
 
     public PreparationIntroProvider(
         ILogger<PreparationIntroProvider> logger,
-        SubtitleDownloader downloader,
+        SubtitlePreparationService preparation,
         IApplicationPaths applicationPaths,
         ILibraryManager libraryManager)
     {
         _logger = logger;
-        _downloader = downloader;
+        _preparation = preparation;
         _libraryManager = libraryManager;
 
         _introPath = Path.Combine(
@@ -78,7 +82,7 @@ public sealed class PreparationIntroProvider : IIntroProvider
         try
         {
             if (!ActiveJobs.ContainsKey(video.Id) &&
-                !_downloader.NeedsPreparation(video))
+                !_preparation.NeedsPreparation(video))
             {
                 _logger.LogInformation(
                     "SOD INTRO: No preparation needed for {Name}",
@@ -97,10 +101,27 @@ public sealed class PreparationIntroProvider : IIntroProvider
             return NoIntro();
         }
 
-        if (!EnsurePreparationVideo())
+        bool synchronize =
+            config.EnableSynchronization &&
+            config.SavePermanently;
+
+        string introPath = synchronize
+            ? Path.Combine(
+                Path.GetDirectoryName(_introPath)!,
+                "synchronizing.mp4")
+            : _introPath;
+
+        string resourceName = synchronize
+            ? "Jellyfin.Plugin.SubtitlesOnDemand.Assets.synchronizing.mp4"
+            : IntroResource;
+
+        int durationSeconds = synchronize ? 40 : 10;
+
+        if (!EnsurePreparationVideo(introPath, resourceName))
             return NoIntro();
 
-        var intro = EnsureRegisteredVideo();
+        var intro = EnsureRegisteredVideo(
+            introPath, durationSeconds);
 
         if (intro == null)
             return NoIntro();
@@ -120,10 +141,11 @@ public sealed class PreparationIntroProvider : IIntroProvider
                         "SOD INTRO: Starting subtitle preparation for {Name}",
                         video.Name);
 
-                    await _downloader.ProcessAsync(
+                    await _preparation.ProcessAsync(
                         video,
                         timeout.Token,
-                        user);
+                        user,
+                        beforePlayback: true);
 
                     _logger.LogInformation(
                         "SOD INTRO: Subtitle preparation completed for {Name}",
@@ -165,14 +187,15 @@ public sealed class PreparationIntroProvider : IIntroProvider
 
 
 
-    private Video? EnsureRegisteredVideo()
+    private Video? EnsureRegisteredVideo(
+        string introPath, int durationSeconds)
     {
         lock (AssetLock)
         {
             try
             {
                 var id = _libraryManager.GetNewItemId(
-                    _introPath, typeof(Video));
+                    introPath, typeof(Video));
 
                 if (_libraryManager.GetItemById(id) is Video existing)
                     return existing;
@@ -180,11 +203,13 @@ public sealed class PreparationIntroProvider : IIntroProvider
                 var video = new Video
                 {
                     Id = id,
-                    Name = "Subtitles On Demand - Preparing",
-                    Path = _introPath,
-                    RunTimeTicks = TimeSpan.FromSeconds(10).Ticks,
+                    Name = durationSeconds == 40
+                        ? "Subtitles On Demand - Synchronizing"
+                        : "Subtitles On Demand - Preparing",
+                    Path = introPath,
+                    RunTimeTicks = TimeSpan.FromSeconds(durationSeconds).Ticks,
                     DateCreated = DateTime.UtcNow,
-                    DateModified = File.GetLastWriteTimeUtc(_introPath)
+                    DateModified = File.GetLastWriteTimeUtc(introPath)
                 };
 
                 _libraryManager.CreateItem(video, null);
@@ -212,7 +237,8 @@ public sealed class PreparationIntroProvider : IIntroProvider
         }
     }
 
-    private bool EnsurePreparationVideo()
+    private bool EnsurePreparationVideo(
+        string introPath, string resourceName)
     {
         lock (AssetLock)
         {
@@ -222,7 +248,7 @@ public sealed class PreparationIntroProvider : IIntroProvider
             {
                 using var resource = typeof(PreparationIntroProvider)
                     .Assembly
-                    .GetManifestResourceStream(IntroResource);
+                    .GetManifestResourceStream(resourceName);
 
                 if (resource == null)
                 {
@@ -236,25 +262,25 @@ public sealed class PreparationIntroProvider : IIntroProvider
                 resource.CopyTo(buffer);
                 var content = buffer.ToArray();
 
-                if (File.Exists(_introPath) &&
-                    File.ReadAllBytes(_introPath).AsSpan()
+                if (File.Exists(introPath) &&
+                    File.ReadAllBytes(introPath).AsSpan()
                         .SequenceEqual(content))
                 {
                     return true;
                 }
 
                 Directory.CreateDirectory(
-                    Path.GetDirectoryName(_introPath)!);
+                    Path.GetDirectoryName(introPath)!);
 
-                temporaryPath = _introPath + "." +
+                temporaryPath = introPath + "." +
                     Guid.NewGuid().ToString("N") + ".tmp";
 
                 File.WriteAllBytes(temporaryPath, content);
-                File.Move(temporaryPath, _introPath, true);
+                File.Move(temporaryPath, introPath, true);
 
                 _logger.LogInformation(
                     "SOD INTRO: Preparation video extracted to {Path}",
-                    _introPath);
+                    introPath);
 
                 return true;
             }

@@ -26,11 +26,14 @@ jobs:
         with:
           dotnet-version: '10.0.404'
 
-      - name: Restore dependencies
-        run: dotnet restore src/SubtitlesOnDemand.csproj
-
-      - name: Build plugin
-        run: dotnet build src/SubtitlesOnDemand.csproj -c Release --no-restore -o build
+      - name: Build Linux x64 plugin
+        run: |
+          dotnet publish src/SubtitlesOnDemand.csproj \
+            -c Release \
+            -r linux-x64 \
+            --self-contained false \
+            -p:CopyLocalLockFileAssemblies=true \
+            -o build
 
       - name: Verify release version
         if: startsWith(github.ref, 'refs/tags/v')
@@ -44,11 +47,23 @@ jobs:
       - name: Package plugin
         run: |
           mkdir -p package release
-          cp build/Jellyfin.Plugin.SubtitlesOnDemand.dll package/
+          for file in \
+            Jellyfin.Plugin.SubtitlesOnDemand.dll \
+            Jellyfin.Plugin.SubtitlesOnDemand.deps.json \
+            Microsoft.ML.OnnxRuntime.dll \
+            System.Numerics.Tensors.dll \
+            libonnxruntime.so \
+            libonnxruntime_providers_shared.so
+          do
+            cp "build/$file" package/
+          done
+
           cp logo.png package/
+          cp LICENSE package/
+          cp -r licenses package/
 
           cd package
-          zip -9 ../release/SubtitlesOnDemand.zip *
+          zip -9 -r ../release/SubtitlesOnDemand.zip *
           cd ..
 
           md5sum release/SubtitlesOnDemand.zip > release/checksum.md5
@@ -122,7 +137,7 @@ jobs:
 
           release = {
               "version": version,
-              "changelog": f"Alpha release {version}.",
+              "changelog": f"Experimental release {version}. Audio synchronization and dynamic intro advancement. Linux x64 only.",
               "targetAbi": "12.4.0.0",
               "sourceUrl": (
                   f"https://github.com/{repo}/releases/"
